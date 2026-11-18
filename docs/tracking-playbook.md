@@ -10,6 +10,8 @@ actualizarse. La plataforma lo vigila sola: alerta "Buque sin actualizar" (media
 ## Cómo corre el agente
 - Tarea programada cada 3 h; en cada vuelta pide `/api/tracking/pending` y recibe **solo los buques con 48 h o más sin lectura buena**.
 - Los que fallan se reintentan en la vuelta siguiente (3 h después); los que salieron bien esperan 48 h.
+- **Urgentes (cada 12 h):** buques con ETA a 3 días o vencida, o con el último dato real de la naviera de 3+ días. Leer sin obtener dato nuevo no cuenta como "al día". El campo `urgent` del pendiente lo indica: en esos casos probar la escalera completa (enlace directo, escribir el número, otra pestaña) antes de rendirse.
+- **Alertas de contingencia (sin depender del agente):** "ETA vencida" (ETA hoy/mañana o pasada sin llegada), "Sin novedades de la naviera" (dato real de 7+ días, o 4+ si la ETA está a 5 días) y "Buque sin actualizar" (54 h/72 h sin lectura). Usan la última información guardada.
 - Al reportar, el agente lista en `run.read_ok` los buques leídos aunque no hayan cambiado (así su reloj se reinicia),
   y en `run.errors` el motivo corto de cada fallo (queda guardado para diagnóstico).
 

@@ -25,12 +25,14 @@ export async function GET(req: Request) {
   const checks: Record<string, string> = (ck?.value as any) ?? {};
   const staleHours = (voyageId: string) => { const t = checks[voyageId]; return t ? (Date.now() - new Date(t).getTime()) / 36e5 : Infinity; };
 
-  const [ships, events, cars] = await Promise.all([
+  const [ships, events, etas, cars] = await Promise.all([
     sb.from("shipments").select("id, booking_no, bl_no, mode, voyage:voyages(id, carrier, vessel:vessels(name))"),
-    sb.from("v_voyage_last_event").select("voyage_id, event_type, route_progress"),
+    sb.from("v_voyage_last_event").select("voyage_id, event_type, route_progress, observed_at"),
+    sb.from("v_current_eta").select("voyage_id, eta"),
     sb.from("vehicles").select("identifier, shipment_id").is("archived_at", null),
   ]);
   const lastOf = new Map((events.data ?? []).map((e: any) => [e.voyage_id, e]));
+  const etaOf = new Map((etas.data ?? []).map((e: any) => [e.voyage_id, e.eta as string]));
   const byVoyage = new Map<string, any>();
   for (const s of ships.data ?? []) {
     const v: any = Array.isArray(s.voyage) ? s.voyage[0] : s.voyage;
@@ -46,13 +48,21 @@ export async function GET(req: Request) {
     const last: any = lastOf.get(voyageId);
     if (last && FINAL_EVENTS.includes(last.event_type)) return []; // ya llegó: no hace falta buscar más
     if (!g.numbers.length) return [];
-    if (!force && staleHours(voyageId) < RUN_EVERY_HOURS) return []; // leído hace menos de 48 h
+    // Cadencia normal 48 h. Si la ETA está a 3 días o vencida, o el último dato real tiene 3+ días, se vuelve a buscar cada 12 h:
+    // un buque nunca debe quedar sin rastrear cuando está por llegar. Leer "bien" sin dato nuevo no cuenta como seguimiento al día.
+    const eta = etaOf.get(voyageId);
+    const etaDays = eta ? (new Date(eta).getTime() - Date.now()) / 864e5 : null;
+    const dataDays = last?.observed_at ? (Date.now() - new Date(last.observed_at).getTime()) / 864e5 : null;
+    const urgent = (etaDays !== null && etaDays <= 3) || (dataDays !== null && dataDays >= 3);
+    const every = urgent ? 12 : RUN_EVERY_HOURS;
+    if (!force && staleHours(voyageId) < every) return []; // leído hace menos de lo que toca
     const vessel: any = Array.isArray(g.v.vessel) ? g.v.vessel[0] : g.v.vessel;
     const guess = detectCarrier(g.v.carrier, ...g.numbers);
     const numbers = g.numbers.map((n: string) => searchNumber(guess.carrier, n));
     return [{
       voyage_id: voyageId, vessel: vessel?.name ?? null, carrier: guess.carrier?.name ?? g.v.carrier,
       numbers, hours_since_ok: Number.isFinite(staleHours(voyageId)) ? Math.round(staleHours(voyageId)) : null, vehicles: g.mode === "roro" ? g.vehicles : undefined, mode: g.mode, url: trackUrl(guess.carrier, numbers[0]), url_has_number: guess.carrier?.code === "ONE" || guess.carrier?.code === "MAEU",
+      urgent, eta: eta ?? null, data_age_days: dataDays !== null ? Math.round(dataDays) : null,
       current_event: last?.event_type ?? null, current_progress: last?.route_progress ?? null,
     }];
   });

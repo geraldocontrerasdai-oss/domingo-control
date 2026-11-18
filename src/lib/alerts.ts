@@ -26,7 +26,7 @@ export async function getAlerts(client?: any): Promise<AlertsData> {
     sb.from("profiles").select("role").eq("id", user!.id).single(),
     sb.from("vehicles").select("id, identifier, make, model, model_year, is_provisional, docs, stage, shipment_id, created_at, origin").is("archived_at", null),
     sb.from("shipments").select("id, booking_no, bl_no, bl_status, voyage_id, voyage:voyages(id, vessel:vessels(name))"),
-    sb.from("v_voyage_last_event").select("voyage_id, event_type, occurred_at, observed_at"),
+    sb.from("v_voyage_last_event").select("voyage_id, event_type, location, occurred_at, observed_at"),
     sb.from("eta_observations").select("voyage_id, eta, observed_at").order("observed_at", { ascending: false }),
     sb.from("vehicle_media").select("vehicle_id").eq("is_primary", true).is("archived_at", null),
     sb.from("settings").select("value").eq("key", "tracking_last_run").maybeSingle(),
@@ -74,6 +74,8 @@ export async function getAlerts(client?: any): Promise<AlertsData> {
   const { data: ckRow } = await sb.from("settings").select("value").eq("key", "tracking_voyage_checks").maybeSingle();
   const voyChecks: Record<string, string> = (ckRow?.value as any) ?? {};
   const staleSeen = new Set<string>();
+  const contSeen = new Set<string>();
+  const EVENT_ES: Record<string, string> = { booked: "Con reserva", loading_origin: "Cargando en origen", departed: "Zarpó de origen", in_transit: "En tránsito", panama: "Cruzando el Canal de Panamá", caribbean: "Navegando el Caribe" };
 
   for (const c of veh.data ?? []) {
     const s: any = c.shipment_id ? shipOf.get(c.shipment_id) : null;
@@ -101,6 +103,29 @@ export async function getAlerts(client?: any): Promise<AlertsData> {
           title: `${vesselOf(s)} lleva ${Math.round(hrs)} horas sin actualizarse`,
           detail: "El seguimiento no logró leer la página de la naviera. Se lee cada 48 horas y se reintenta cada 3; si pasa de 72 horas, hay que revisarlo a mano.",
           action: "Abrir el seguimiento del buque desde el mapa (botón de la naviera) y actualizar el estado a mano; confirmar que la app de Claude esté abierta en la laptop." });
+      }
+    }
+    // Contingencia: se alerta con lo último que se sabe, aunque la naviera no responda.
+    // (a) ETA llegando o vencida sin evento de llegada; (b) el último dato real de la naviera está viejo.
+    if (s?.voyage_id && !arrived && !contSeen.has(s.voyage_id)) {
+      contSeen.add(s.voyage_id);
+      const seenAt: string | null = ev?.observed_at ?? null;
+      const dataDays = seenAt ? Math.floor(-days(seenAt)) : null;
+      const lastTxt = ev ? `${EVENT_ES[ev.event_type] ?? ev.event_type}${ev.location ? ` (${ev.location})` : ""}${seenAt ? ` · dato de hace ${dataDays} días` : ""}` : "sin eventos registrados";
+      const nCar = (veh.data ?? []).filter((x: any) => (shipOf.get(x.shipment_id) as any)?.voyage_id === s.voyage_id).length;
+      if (eta && days(eta) <= 1) {
+        const late = Math.floor(-days(eta));
+        items.push({ ...base, id: `eta-vencida-${s.voyage_id}`, priority: late >= 1 ? "alta" : "media", rule: "ETA vencida", ref: vesselOf(s),
+          title: late >= 1 ? `${vesselOf(s)} debió llegar hace ${late} ${late === 1 ? "día" : "días"} y no consta su llegada` : `${vesselOf(s)} llega ${days(eta) > 0 ? "mañana" : "hoy"} (ETA ${fmt(eta)}) · ${nCar} vehículos`,
+          detail: `Último dato guardado: ${lastTxt}. Si la naviera no se pudo leer, esta alerta usa la última ETA conocida.`,
+          action: "Abrir el seguimiento del buque desde el mapa, confirmar si ya llegó o la nueva ETA, y avisar al agente aduanal y a quien retira." });
+      }
+      const near = eta && days(eta) <= 5;
+      if (dataDays !== null && (dataDays >= (near ? 4 : 7))) {
+        items.push({ ...base, id: `dato-viejo-${s.voyage_id}`, priority: dataDays >= 10 || near ? "alta" : "media", rule: "Sin novedades de la naviera", ref: vesselOf(s),
+          title: `${vesselOf(s)}: el último dato real de la naviera tiene ${dataDays} días`,
+          detail: `Último dato: ${lastTxt}${eta ? ` · ETA ${fmt(eta)}` : ""}. Aunque el agente haya corrido, la naviera no ha dado un evento nuevo (o no se pudo leer).`,
+          action: "Revisar el buque a mano en la naviera y registrar el estado; si es un transbordo largo, confirmar que sigue en ruta." });
       }
     }
     const blOk = s?.bl_status === "final" || !!s?.booking_no; // con booking no se necesita el BL

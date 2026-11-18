@@ -58,6 +58,10 @@ export default function MapView({ data }: { data: MapData }) {
   const ship = useMemo(() => data.ships.find((s) => s.id === sel) ?? null, [data.ships, sel]);
   const hov = useMemo(() => data.ships.find((s) => s.id === hover) ?? null, [data.ships, hover]);
   const total = data.ships.reduce((n, s) => n + s.vehicles.length, 0);
+  // Buque con el dato real más viejo (solo si pasa de 3 días): la cabecera no debe presumir "al día" por la última corrida del agente
+  const stale = data.ships.filter((s) => s.eventAt && !["Descargado", "Arribó a destino"].includes(s.event))
+    .map((s) => ({ name: s.name, at: s.eventAt as string })).filter((x) => Date.now() - new Date(x.at).getTime() > 3 * 864e5)
+    .sort((a, b) => a.at.localeCompare(b.at))[0];
   const [selO, setSelO] = useState<string | null>(null);
   const [hovO, setHovO] = useState<string | null>(null);
   const org = useMemo(() => data.origins.find((o) => o.id === selO) ?? null, [data.origins, selO]);
@@ -185,7 +189,7 @@ export default function MapView({ data }: { data: MapData }) {
 
   return (
     <div className="h-screen flex flex-col bg-black text-white overflow-hidden">
-      <AppNav role={data.role} info={`${data.ships.length} buques · ${total} vehículos en ruta${inOrigin ? ` · ${inOrigin} en origen` : ""}${data.unassigned ? ` · ${data.unassigned} sin embarque` : ""} · seguimiento ${data.lastRun ? ago(data.lastRun) : "sin ejecutar"}`} />
+      <AppNav role={data.role} info={`${data.ships.length} buques · ${total} vehículos en ruta${inOrigin ? ` · ${inOrigin} en origen` : ""}${data.unassigned ? ` · ${data.unassigned} sin embarque` : ""} · seguimiento ${data.lastRun ? ago(data.lastRun) : "sin ejecutar"}${stale ? ` · ⚠ ${stale.name}: dato ${ago(stale.at).replace("hace ", "de ")}` : ""}`} />
 
       <div ref={wrapRef} className="relative flex-1 min-h-0">
         <svg ref={svgRef} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} preserveAspectRatio="xMidYMid meet"
@@ -378,6 +382,9 @@ export default function MapView({ data }: { data: MapData }) {
               <div><span className="text-white/40">Ruta </span>{ship.route}</div>
               <div><span className="text-white/40">Último evento </span>{ship.event}</div>
               <div className="text-xs text-white/40">Dato de la naviera {ago(ship.eventAt)}</div>
+              {(() => { const dd = ship.eventAt ? (Date.now() - new Date(ship.eventAt).getTime()) / 864e5 : null; const ed = ship.eta ? (new Date(ship.eta).getTime() - Date.now()) / 864e5 : null;
+                const msg = ed !== null && ed <= 0 ? "ETA vencida: confirma si ya llegó" : dd !== null && dd >= 4 ? `Sin dato nuevo de la naviera hace ${Math.round(dd)} días` : null;
+                return msg ? <div className="text-xs border border-amber-300/50 text-amber-200 px-2 py-1">⚠ {msg}. Se muestra el último dato guardado.</div> : null; })()}
               <div><span className="text-white/40">ETA </span>{shortDate(ship.eta)}{ship.etaSource ? <span className="text-white/35 text-xs"> · {ship.etaSource.replace("_", " ")}</span> : null}</div>
             </div>
             {ship.trackUrl && (
