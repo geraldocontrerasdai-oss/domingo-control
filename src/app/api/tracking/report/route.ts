@@ -69,7 +69,16 @@ export async function POST(req: Request) {
         const { data: row } = await sb.from("tracking_events").select("id").eq("voyage_id", u.voyage_id).eq("event_type", ev.code).order("observed_at", { ascending: false }).limit(1);
         if (row?.[0]) { await sb.from("tracking_events").update({ occurred_at: occurred }).eq("id", row[0].id); applied++; continue; }
       }
-      skipped.push(`${u.voyage_id} sin cambios`); continue;
+      // Misma situación, pero la lectura sí ocurrió: se anota la ETA si cambió y se sella el último evento como "verificado ahora"
+      let touched = false;
+      if (typeof u.eta === "string" && DAY.test(u.eta)) {
+        const { data: lastEta } = await sb.from("eta_observations").select("eta").eq("voyage_id", u.voyage_id).order("observed_at", { ascending: false }).limit(1);
+        if (String(lastEta?.[0]?.eta ?? "").slice(0, 10) !== u.eta) { await sb.from("eta_observations").insert({ voyage_id: u.voyage_id, eta: u.eta, source: "carrier_site" }); touched = true; }
+      }
+      const { data: row2 } = await sb.from("tracking_events").select("id").eq("voyage_id", u.voyage_id).eq("event_type", ev.code).order("observed_at", { ascending: false }).limit(1);
+      if (row2?.[0]) await sb.from("tracking_events").update({ observed_at: new Date().toISOString(), ...(occurred ? { occurred_at: occurred } : {}) }).eq("id", row2[0].id);
+      if (touched) applied++; else skipped.push(`${u.voyage_id} sin cambios (verificado)`);
+      continue;
     }
 
     const a = await sb.from("tracking_events").insert({
