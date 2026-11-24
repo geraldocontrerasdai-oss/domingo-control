@@ -67,7 +67,7 @@ export default function VehicleList({ cards, role, initialQuery }: { cards: Row[
               <div className="text-sm truncate">{c.title}{c.color ? <span className="text-white/40"> · {c.color}</span> : null}</div>
               <div className="font-mono text-xs text-white/50">{c.identifier}{c.supplier ? <span className="font-sans text-white/35"> · {c.supplier}</span> : null}</div>
             </div>
-            <div className="hidden md:block w-56 text-xs text-white/45 truncate">{c.vessel ?? "Sin buque asignado"}<br />{c.bl ? `BL ${c.bl}` : c.booking}</div>
+            <div className="hidden md:block w-56 text-xs text-white/45 truncate">{c.vessel ?? "Sin buque asignado"}<br />{c.bl ? `BL ${c.bl}` : c.booking.startsWith("PROV-") ? "Sin booking" : c.booking}</div>
             <div className="text-xs w-36 text-right text-white/70">{STAGES[c.stage] ?? c.stage}
               {c.alert && <div className="mt-0.5" style={{ color: DOT[c.alert] }}>● {c.alertCount} {c.alertCount === 1 ? "alerta" : "alertas"}</div>}</div>
           </button>

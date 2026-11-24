@@ -374,7 +374,7 @@ export default function MapView({ data }: { data: MapData }) {
               <div>
                 <div className="text-[10px] tracking-[0.3em]" style={{ color: ship.color }}>{ship.mode === "roro" ? "RORO" : "CONTENEDOR"} · {ship.num}</div>
                 <h2 className="text-lg mt-1">{ship.name}</h2>
-                <div className="text-xs text-white/50">{ship.carrier} · viaje {ship.voyage}</div>
+                <div className="text-xs text-white/50">{ship.carrier === "Provisional" ? "Buque provisional · sin BL ni booking" : `${ship.carrier} · viaje ${ship.voyage}`}</div>
               </div>
               <button onClick={() => setSel(null)} className="text-white/50 hover:text-white text-sm">✕</button>
             </div>
@@ -405,7 +405,7 @@ export default function MapView({ data }: { data: MapData }) {
                     <div className="p-3">
                       <div className="text-sm">{c.title}</div>
                       <div className="font-mono text-xs text-white/50 mt-0.5">{c.identifier}</div>
-                      <div className="text-[11px] text-white/40 mt-1">BL {c.bl ?? "pendiente"} · {c.booking}{c.container ? ` · ${c.container}` : ""}</div>
+                      <div className="text-[11px] text-white/40 mt-1">BL {c.bl ?? "pendiente"} · {c.booking.startsWith("PROV-") ? "Sin booking" : c.booking}{c.container ? ` · ${c.container}` : ""}</div>
                       {c.notes && <div className="text-[11px] text-amber-200/80 mt-1">{c.notes}</div>}
                     </div>
                   </button>

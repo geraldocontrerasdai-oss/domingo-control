@@ -39,7 +39,7 @@ export async function GET(req: Request) {
     if (!v) continue;
     const g = byVoyage.get(v.id) ?? { v, numbers: [] as string[], mode: s.mode, vehicles: [] as { vin: string; booking: string }[] };
     for (const c of cars.data ?? []) if (c.shipment_id === s.id) g.vehicles.push({ vin: c.identifier, booking: s.booking_no });
-    const num = s.bl_no ?? (s.booking_no?.startsWith("BL ") ? null : s.booking_no);
+    const num = s.bl_no ?? (s.booking_no?.startsWith("BL ") || s.booking_no?.startsWith("PROV-") ? null : s.booking_no); // los buques provisionales no se rastrean
     if (num && !g.numbers.includes(num)) g.numbers.push(num);
     byVoyage.set(v.id, g);
   }

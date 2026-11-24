@@ -81,6 +81,7 @@ export async function getAlerts(client?: any): Promise<AlertsData> {
     const s: any = c.shipment_id ? shipOf.get(c.shipment_id) : null;
     const base = { vehicleId: c.id, ref: c.identifier };
     const ev: any = s?.voyage_id ? evOf.get(s.voyage_id) : null;
+    const prov = !!s?.booking_no?.startsWith("PROV-"); // buque provisional: sin rastreo en naviera
     const eta: string | null = s?.voyage_id ? etaList.get(s.voyage_id)?.[0]?.eta ?? null : null;
     const arrived = ev && ["arrived", "discharged"].includes(ev.event_type);
     const closed = arrived && days(ev.occurred_at ?? ev.observed_at) < -25; // descargado hace más de 25 días: ya es historial, sin alertas
@@ -94,7 +95,7 @@ export async function getAlerts(client?: any): Promise<AlertsData> {
     }
     if (closed) continue;
     if (c.stage === "arribado" && !s) continue; // ya recibido en Haina sin pasar por un embarque registrado: sin alertas
-    if (s?.voyage_id && !arrived && !staleSeen.has(s.voyage_id) && FINAL_EVENTS_SET.has(ev?.event_type) === false) {
+    if (s?.voyage_id && !prov && !arrived && !staleSeen.has(s.voyage_id) && FINAL_EVENTS_SET.has(ev?.event_type) === false) {
       staleSeen.add(s.voyage_id);
       const lastOk = voyChecks[s.voyage_id] ?? ev?.observed_at ?? null;
       const hrs = lastOk ? -days(lastOk) * 24 : null;
@@ -107,7 +108,7 @@ export async function getAlerts(client?: any): Promise<AlertsData> {
     }
     // Contingencia: se alerta con lo último que se sabe, aunque la naviera no responda.
     // (a) ETA llegando o vencida sin evento de llegada; (b) el último dato real de la naviera está viejo.
-    if (s?.voyage_id && !arrived && !contSeen.has(s.voyage_id)) {
+    if (s?.voyage_id && !arrived && !contSeen.has(s.voyage_id) && !prov) {
       contSeen.add(s.voyage_id);
       const seenAt: string | null = ev?.observed_at ?? null;
       const dataDays = seenAt ? Math.floor(-days(seenAt)) : null;
@@ -128,7 +129,7 @@ export async function getAlerts(client?: any): Promise<AlertsData> {
           action: "Revisar el buque a mano en la naviera y registrar el estado; si es un transbordo largo, confirmar que sigue en ruta." });
       }
     }
-    const blOk = s?.bl_status === "final" || !!s?.booking_no; // con booking no se necesita el BL
+    const blOk = s?.bl_status === "final" || (!!s?.booking_no && !prov); // con booking no se necesita el BL
 
     // 1. Se acerca a destino sin BL definitivo
     if (s && !arrived && eta && days(eta) <= 7 && !blOk) {
@@ -153,7 +154,7 @@ export async function getAlerts(client?: any): Promise<AlertsData> {
     }
     // 4b. Documentos originales / título (checklist por origen)
     const types = new Set([...(docsOfVeh.get(c.id) ?? []), ...(c.shipment_id ? docsOfShip.get(c.shipment_id) ?? [] : [])]);
-    const list = buildChecklist({ origin: c.origin, blStatus: s?.bl_status ?? "none", hasBooking: !!s?.booking_no, docTypes: types, couriers: courOf.get(c.id) ?? [] });
+    const list = buildChecklist({ origin: c.origin, blStatus: s?.bl_status ?? "none", hasBooking: !!s?.booking_no && !prov, docTypes: types, couriers: courOf.get(c.id) ?? [] });
     if (c.origin === "manheim" && c.stage !== "arribado" && c.stage !== "en_transito" && c.stage !== "embarcado") {
       const t = list.find((i) => i.key === "title")!;
       if (t.state !== "ok") {

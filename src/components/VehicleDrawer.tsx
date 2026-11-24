@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/browser";
 import type { VehicleCard } from "@/lib/map-data";
 import DocChecklist from "@/components/DocChecklist";
+import WaterPanel from "@/components/WaterPanel";
+import { isProvBooking } from "@/lib/provisional";
 import { BL_STATUS, DOCS, STAGES } from "@/lib/format";
 
 type Doc = { id: string; doc_type: string; version: number; url: string; name: string };
@@ -155,7 +157,7 @@ export default function VehicleDrawer({ car, canEdit, onClose }: { car: VehicleC
   const rows: [string, string | null][] = [
     ["Chasis / VIN", car.identifier], ["Color", car.color], ["Origen", car.origin],
     ["Etapa", STAGES[car.stage] ?? car.stage], ["Documentos", DOCS[car.docs] ?? car.docs],
-    ["Booking", car.booking], ["Contenedor", car.container], ["BL", car.bl ? `${car.bl} (${BL_STATUS[car.blStatus] ?? car.blStatus})` : "Pendiente"],
+    ["Booking", isProvBooking(car.booking) ? "Sin booking (buque provisional)" : car.booking], ["Contenedor", car.container], ["BL", car.bl ? `${car.bl} (${BL_STATUS[car.blStatus] ?? car.blStatus})` : "Pendiente"],
     ["Consignatario", car.consignee],
   ];
 
@@ -235,7 +237,8 @@ export default function VehicleDrawer({ car, canEdit, onClose }: { car: VehicleC
             {rows.map(([k, v]) => (
               <div key={k}><dt className="text-[10px] tracking-[0.2em] text-white/40">{k.toUpperCase()}</dt><dd className="mt-0.5 break-words">{v || "—"}</dd></div>
             ))}
-            <DocChecklist vehicleId={car.id} shipmentId={car.shipmentId} blStatus={car.blStatus} hasBooking={!!car.shipmentId && car.booking !== "Sin booking"} canEdit={canEdit} />
+            {canEdit && <WaterPanel car={car} onDone={onClose} />}
+            <DocChecklist vehicleId={car.id} shipmentId={car.shipmentId} blStatus={car.blStatus} hasBooking={!!car.shipmentId && car.booking !== "Sin booking" && !isProvBooking(car.booking)} canEdit={canEdit} />
             <div>
               <dt className="text-[10px] tracking-[0.2em] text-white/40">CARPETA DE DOCUMENTOS</dt>
               <dd className="mt-1 space-y-1">

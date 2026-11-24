@@ -122,6 +122,8 @@ export async function getMapData(): Promise<MapData> {
         };
       });
 
+    const isProv = v.carrier === "Provisional";
+    if (isProv && !cars.length) continue; // buque provisional vacío (sus vehículos pasaron a un BL real)
     if (isOld) {
       previous.push({
         id: g.voyageId, name: g.name, carrier: v.carrier, mode: roro ? "roro" : "container",
@@ -137,8 +139,8 @@ export async function getMapData(): Promise<MapData> {
       name: g.name, voyage: v.voyage_no, mode: roro ? "roro" : "container", carrier: v.carrier,
       event: ev ? EVENTS[ev.event_type] ?? ev.event_type : "Sin eventos todavía",
       eventAt: ev?.observed_at ?? null, eta: ev && FINAL.includes(ev.event_type) ? null : eta?.eta ?? null, etaSource: eta?.source ?? null, // ya descargado: la ETA no aplica
-      trackUrl: trackUrl(detectCarrier(v.carrier, first.bl_no, first.booking_no).carrier, first.booking_no ?? first.bl_no),
-      trackNumber: first.booking_no ?? first.bl_no ?? null,
+      trackUrl: isProv ? null : trackUrl(detectCarrier(v.carrier, first.bl_no, first.booking_no).carrier, first.booking_no ?? first.bl_no),
+      trackNumber: isProv ? null : first.booking_no ?? first.bl_no ?? null,
       shipmentIds: [...shipmentIds], route: `${first.port_loading} → ${first.port_discharge}`,
       color: roro ? RORO_COLOR : COLORS[(containerNum - 1) % COLORS.length],
       ...geo, vehicles: cars,
