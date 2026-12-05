@@ -84,7 +84,7 @@ export async function getAlerts(client?: any): Promise<AlertsData> {
     const prov = !!s?.booking_no?.startsWith("PROV-"); // buque provisional: sin rastreo en naviera
     const eta: string | null = s?.voyage_id ? etaList.get(s.voyage_id)?.[0]?.eta ?? null : null;
     const arrived = ev && ["arrived", "discharged"].includes(ev.event_type);
-    const closed = arrived && days(ev.occurred_at ?? ev.observed_at) < -25; // descargado hace más de 25 días: ya es historial, sin alertas
+    const closed = arrived && days(ev.occurred_at ?? ev.observed_at) < -7; // descargado hace más de 7 días: ya es historial, sin alertas
     // Descargado y todavía sin retirar del puerto (almacenaje): se avisa aunque el buque ya sea historial
     if (arrived && pickMap.has(c.id) && pickMap.get(c.id) === null) {
       const dd = Math.floor(-days(ev.occurred_at ?? ev.observed_at));

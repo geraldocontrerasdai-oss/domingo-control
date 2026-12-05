@@ -17,7 +17,7 @@ export type ShipView = {
   pos: { x: number; y: number }; tag: { x: number; y: number }; vehicles: VehicleCard[];
 };
 
-// Viaje ya descargado hace más de 25 días: sale del mapa y pasa a "Contenedores anteriores"
+// Viaje ya descargado hace más de 7 días: sale del mapa y pasa a "Contenedores anteriores"
 export type PrevShip = {
   id: string; name: string; carrier: string; mode: "roro" | "container"; route: string;
   event: string; doneAt: string | null; trackNumber: string | null; vehicles: VehicleCard[];
@@ -26,7 +26,7 @@ export type PrevShip = {
 // Vehículos comprados que aún no tienen embarque: se muestran en su puerto de origen
 export type OriginView = { id: string; name: string; pos: { x: number; y: number }; vehicles: VehicleCard[] };
 
-export const KEEP_DAYS = 25;
+export const KEEP_DAYS = 7;
 
 export type MapData = { ships: ShipView[]; previous: PrevShip[]; origins: OriginView[]; unassigned: number; role: string; lastRun: string | null; ports: typeof PORT_LABELS };
 
@@ -94,7 +94,7 @@ export async function getMapData(): Promise<MapData> {
     const roro = first.mode === "roro";
     const evNow: any = eventOf.get(g.voyageId);
     const doneAt: string | null = evNow && FINAL.includes(evNow.event_type) ? (evNow.occurred_at ?? evNow.observed_at) : null;
-    // Un viaje descargado sale del mapa a los 25 días, salvo que aún tenga vehículos sin retirar del puerto
+    // Un viaje descargado sale del mapa a los 7 días, salvo que aún tenga vehículos sin retirar del puerto
     const shipIds = new Set(list.map((x: any) => x.id));
     const waiting = (vehicles.data ?? []).some((c: any) => shipIds.has(c.shipment_id) && "picked_up_at" in c && c.picked_up_at === null && c.stage === "arribado");
     const isOld = !!doneAt && Date.now() - new Date(doneAt).getTime() > KEEP_DAYS * 864e5 && !waiting;
